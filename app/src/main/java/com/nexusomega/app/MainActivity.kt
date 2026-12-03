@@ -171,18 +171,37 @@ class MainActivity : Activity() {
             .putBoolean("cloud_fallback", fallback)
             .putString("protocol", protocol).putString("safeguards", safeguards).apply()
 
-        if (route == EngineRoute.LocalOnly || !localEngine.isReady()) {
-            if (mode == EngineMode.LOCAL_ONLY || route == EngineRoute.LocalOnly) {
-                output.text = "LOCAL ONLY is active. No prompt was sent to the cloud. A compatible on-device model is not installed yet."
-                return
-            }
+        output.text = when (mode) {
+            EngineMode.LOCAL_ONLY -> "Running local-only request..."
+            EngineMode.AUTO -> "Checking local engine..."
+            EngineMode.CLOUD_ONLY -> "Using secure cloud engine..."
         }
-        if (mode == EngineMode.AUTO && !fallback) {
-            output.text = "Cloud fallback is disabled. No prompt was sent. Install a local model or enable cloud fallback."
-            return
-        }
-        output.text = "Using secure cloud engine..."
         executor.execute {
+            if (mode != EngineMode.CLOUD_ONLY) {
+                val localResult = try {
+                    if (localEngine.isReady()) localEngine.generate(message)
+                    else LocalInferenceResult.Unavailable("No compatible on-device model is installed yet.")
+                } catch (_: Exception) {
+                    LocalInferenceResult.Failure("Local inference failed.")
+                }
+                if (localResult is LocalInferenceResult.Success) {
+                    runOnUiThread { output.text = localResult.text }
+                    return@execute
+                }
+                if (mode == EngineMode.LOCAL_ONLY) {
+                    val reason = when (localResult) {
+                        is LocalInferenceResult.Unavailable -> localResult.reason
+                        is LocalInferenceResult.Failure -> localResult.reason
+                        is LocalInferenceResult.Success -> "Local inference completed."
+                    }
+                    runOnUiThread { output.text = "LOCAL ONLY: $reason No prompt was sent to the cloud." }
+                    return@execute
+                }
+                if (!fallback) {
+                    runOnUiThread { output.text = "Local engine unavailable. Cloud fallback is disabled; no prompt was sent." }
+                    return@execute
+                }
+            }
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(baseUrl() + "/api/agent").openConnection() as HttpURLConnection).apply {
