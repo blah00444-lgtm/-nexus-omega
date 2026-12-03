@@ -18,12 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download source archive (GitHub SHA-256 repository compatibility)
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          curl --fail --location "https://github.com/blah00444-lgtm/-nexus-omega/archive/refs/heads/nexus-v2-hybrid.zip" --output "$RUNNER_TEMP/nexus-v2.zip"
+          echo "Building source ref $SOURCE_REF"
+          curl --fail --location "https://github.com/blah00444-lgtm/-nexus-omega/archive/$SOURCE_REF.zip" --output "$RUNNER_TEMP/nexus-v2.zip"
           mkdir -p "$RUNNER_TEMP/nexus-v2-source"
           unzip -q "$RUNNER_TEMP/nexus-v2.zip" -d "$RUNNER_TEMP/nexus-v2-source"
           source_dir="$(find "$RUNNER_TEMP/nexus-v2-source" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
           cp -a "$source_dir"/. "$GITHUB_WORKSPACE"/
+          grep -nF 'conversation.sendMessage(Message.user(prompt)).toString()' app/src/main/java/com/nexusomega/app/LiteRtLocalEngine.kt
       - name: Validate backend JavaScript syntax
         run: node --check backend/src/server.js
       - name: Set up Java 17
