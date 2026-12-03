@@ -45,3 +45,21 @@ Set only `BACKEND_BASE_URL` in `app/build.gradle.kts` to the deployed HTTPS URL.
 - Helmet security headers and bounded JSON request size are enabled.
 - This is a single-user starter, not a production identity platform. Add HTTPS hosting, persistent audit controls with secret redaction, monitoring, backups, and a proper user-management system before public deployment.
 - Limited autonomy: reasoning, explanation, drafting, and planning only. No device control or external actions.
+
+
+## NEXUS OMEGA V2 hybrid branch
+
+The active V2 development is isolated on the `nexus-v2-hybrid` branch and in [draft PR #1](https://github.com/blah00444-lgtm/-nexus-omega/pull/1). It does not change the production `main` branch or the live Render service.
+
+V2 adds:
+- AUTO, LOCAL ONLY, and CLOUD ONLY engine modes.
+- A strict local-only path that never sends prompts to the cloud when no local model is ready.
+- An Advanced Configuration panel for user response preferences and additional app-level safeguards.
+- A LiteRT-LM adapter and optional Qwen2 0.5B Instruct model download (about 647 MB), stored outside the APK and verified against a pinned SHA-256 checksum before loading.
+- GPU-first local initialization with a conservative CPU fallback based on available system memory.
+
+The local model is optional. A 3 GB phone may still reject local inference if the available memory is too low; in that case use CLOUD ONLY or AUTO with cloud fallback enabled. Device-specific performance has not yet been verified.
+
+The V2 branch's backend accepts user preferences but keeps the server's fixed policy in place. Provider-mandated safety restrictions are not disabled by custom app settings.
+
+See [V2 implementation status](docs/V2_IMPLEMENTATION_STATUS.md) for the exact completion and test state.
