@@ -26,6 +26,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
             EngineConfig(
                 modelPath = modelPath,
                 backend = Backend.GPU(),
+                maxNumTokens = 2048,
                 cacheDir = context.cacheDir.absolutePath
             )
         )
@@ -45,6 +46,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
             EngineConfig(
                 modelPath = modelPath,
                 backend = Backend.CPU(),
+                maxNumTokens = 2048,
                 cacheDir = context.cacheDir.absolutePath
             )
         )
