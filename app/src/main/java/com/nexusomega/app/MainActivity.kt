@@ -1,6 +1,12 @@
 package com.nexusomega.app
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.StatFs
+import java.io.File
+import java.security.MessageDigest
 import android.os.Bundle
 import android.graphics.Color
 import android.view.ViewGroup
@@ -14,10 +20,13 @@ class MainActivity : Activity() {
     private companion object {
         const val BACKEND_BASE_URL = BuildConfig.BACKEND_BASE_URL
         const val PREFS = "nexus_v2_settings"
+        const val MODEL_FILE = "Qwen2_0.5B_Instruct.litertlm"
+        const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2-0.5B-Instruct/resolve/main/Qwen2_0.5B_Instruct.litertlm"
+        const val MODEL_SHA256 = "0f01cc004b8eb62b92ba6be85ed05a248ba0d2f78af94c4949b313eccfb4c157"
     }
 
     private val executor = Executors.newSingleThreadExecutor()
-    private val localEngine: LocalAiEngine = NotInstalledLocalEngine()
+    private lateinit var localEngine: LiteRtLocalEngine
     private lateinit var passwordInput: EditText
     private lateinit var prompt: EditText
     private lateinit var protocolInput: EditText
@@ -30,6 +39,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        localEngine = LiteRtLocalEngine(this)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -68,6 +78,14 @@ class MainActivity : Activity() {
         }
         layout.addView(fallbackToggle)
         layout.addView(label("LOCAL ENGINE STATUS: " + if (localEngine.isReady()) "READY" else "MODEL NOT INSTALLED", 12f, Color.LTGRAY))
+        layout.addView(Button(this).apply {
+            text = "DOWNLOAD LOCAL MODEL (647 MB)"
+            setOnClickListener { confirmModelDownload() }
+        })
+        layout.addView(Button(this).apply {
+            text = "VERIFY AND LOAD DOWNLOADED MODEL"
+            setOnClickListener { loadLocalModel() }
+        })
 
         addGap(8)
         layout.addView(label("ADVANCED CONFIGURATION", 17f, Color.rgb(101,230,210)))
@@ -100,12 +118,95 @@ class MainActivity : Activity() {
         layout.addView(prompt, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 })
         layout.addView(Button(this).apply { text = "SEND TO OMEGA"; setOnClickListener { send() } })
         output = label("Sign in to use NEXUS OMEGA.", 15f, Color.rgb(220,230,240))
-        layout.addView(output, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 16 })
+        layout.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 })
         setContentView(ScrollView(this).apply { addView(layout) })
         testBackend()
     }
 
     private fun baseUrl() = BACKEND_BASE_URL.trimEnd('/')
+
+    private fun modelFile(): File {
+        val directory = getExternalFilesDir("models") ?: File(filesDir, "models")
+        if (!directory.exists()) directory.mkdirs()
+        return File(directory, MODEL_FILE)
+    }
+
+    private fun confirmModelDownload() {
+        AlertDialog.Builder(this)
+            .setTitle("Download on-device AI?")
+            .setMessage("This downloads a 647 MB Qwen2 0.5B model to private app storage. It is optional and can use mobile data. The file is SHA-256 verified before loading.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download") { _, _ -> startModelDownload() }
+            .show()
+    }
+
+    private fun startModelDownload() {
+        val target = modelFile()
+        if (target.exists()) {
+            loadLocalModel()
+            return
+        }
+        val freeBytes = StatFs(target.parentFile!!.absolutePath).availableBytes
+        if (freeBytes < 800L * 1024L * 1024L) {
+            output.text = "Not enough free storage. Please free at least 800 MB and try again."
+            return
+        }
+        try {
+            val request = DownloadManager.Request(Uri.parse(MODEL_URL))
+                .setTitle("NEXUS OMEGA local AI model")
+                .setDescription("Downloading Qwen2 0.5B (647 MB). Android will show download progress.")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalFilesDir(this, "models", MODEL_FILE)
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            val id = manager.enqueue(request)
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong("model_download_id", id).apply()
+            output.text = "Model download started. Check the Android download notification; after it completes, tap VERIFY AND LOAD DOWNLOADED MODEL."
+        } catch (_: Exception) {
+            output.text = "Could not start model download. Check storage and internet access."
+        }
+    }
+
+    private fun loadLocalModel() {
+        val file = modelFile()
+        if (!file.exists()) {
+            output.text = "No model file found. Tap DOWNLOAD LOCAL MODEL first."
+            return
+        }
+        output.text = "Verifying model file and initializing local engine..."
+        executor.execute {
+            val digest = try { sha256(file) } catch (_: Exception) { "" }
+            if (!digest.equals(MODEL_SHA256, ignoreCase = true)) {
+                file.delete()
+                runOnUiThread { output.text = "Model verification failed. The incomplete or altered file was deleted; download it again." }
+                return@execute
+            }
+            val loaded = localEngine.load(file.absolutePath)
+            runOnUiThread {
+                if (loaded) {
+                    status.text = "Local engine: ready"
+                    output.text = "Local model loaded. LOCAL ONLY and AUTO modes can now use on-device inference."
+                } else {
+                    status.text = "Local engine: unsupported on this device"
+                    output.text = "The model passed file verification, but the device could not initialize the GPU engine and does not have enough free memory for a safe CPU fallback."
+                }
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private fun testBackend() {
         executor.execute {
@@ -167,6 +268,11 @@ class MainActivity : Activity() {
         val route = EngineRouter.route(mode, fallback)
         val protocol = protocolInput.text.toString().trim().take(2000)
         val safeguards = safeguardsInput.text.toString().trim().take(2000)
+        val localPrompt = buildString {
+            if (protocol.isNotBlank()) append("User response preferences: ").append(protocol).append("\n\n")
+            if (safeguards.isNotBlank()) append("Additional user safeguards: ").append(safeguards).append("\n\n")
+            append(message)
+        }
         prefs.edit().putInt("mode", modePicker.selectedItemPosition)
             .putBoolean("cloud_fallback", fallback)
             .putString("protocol", protocol).putString("safeguards", safeguards).apply()
@@ -179,7 +285,7 @@ class MainActivity : Activity() {
         executor.execute {
             if (mode != EngineMode.CLOUD_ONLY) {
                 val localResult = try {
-                    if (localEngine.isReady()) localEngine.generate(message)
+                    if (localEngine.isReady()) localEngine.generate(localPrompt)
                     else LocalInferenceResult.Unavailable("No compatible on-device model is installed yet.")
                 } catch (_: Exception) {
                     LocalInferenceResult.Failure("Local inference failed.")
@@ -232,6 +338,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         sessionToken = null
+        executor.execute { localEngine.close() }
         executor.shutdown()
         super.onDestroy()
     }
