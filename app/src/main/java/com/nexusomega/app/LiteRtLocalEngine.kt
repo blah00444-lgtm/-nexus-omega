@@ -5,6 +5,7 @@ import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ConversationConfig
 
 /**
@@ -65,7 +66,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
         val active = engine ?: return LocalInferenceResult.Unavailable("Local model is not loaded.")
         return try {
             val answer = active.createConversation(ConversationConfig(maxOutputToken = 512)).use { conversation ->
-                conversation.sendMessage(prompt).text
+                conversation.sendMessage(Message.user(prompt)).toString()
             }
             if (answer.isBlank()) LocalInferenceResult.Failure("The local model returned an empty response.")
             else LocalInferenceResult.Success(answer)
