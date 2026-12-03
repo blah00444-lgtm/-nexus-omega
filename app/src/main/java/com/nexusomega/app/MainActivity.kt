@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private companion object {
-        const val BACKEND_BASE_URL = "https://YOUR_BACKEND_HOST"
+        const val BACKEND_BASE_URL = BuildConfig.BACKEND_BASE_URL
         const val PREFS = "nexus_v2_settings"
     }
 
