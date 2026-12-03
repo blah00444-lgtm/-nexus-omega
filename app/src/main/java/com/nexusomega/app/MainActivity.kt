@@ -306,6 +306,7 @@ class MainActivity : Activity() {
             else -> EngineMode.AUTO
         }
         val fallback = fallbackToggle.isChecked
+        val route = EngineRouter.route(mode, fallback)
         val protocol = protocolInput.text.toString().trim().take(2000)
         val safeguards = safeguardsInput.text.toString().trim().take(2000)
         val localPrompt = buildString {
@@ -323,7 +324,7 @@ class MainActivity : Activity() {
             EngineMode.CLOUD_ONLY -> "Using secure cloud engine..."
         }
         executor.execute {
-            if (mode != EngineMode.CLOUD_ONLY) {
+            if (route != EngineRoute.CloudOnly) {
                 val localResult = try {
                     if (localEngine.isReady()) localEngine.generate(localPrompt)
                     else LocalInferenceResult.Unavailable("No compatible on-device model is installed yet.")
@@ -334,13 +335,14 @@ class MainActivity : Activity() {
                     runOnUiThread { output.text = localResult.text }
                     return@execute
                 }
-                if (mode == EngineMode.LOCAL_ONLY) {
+                if (route == EngineRoute.LocalOnly) {
                     val reason = when (localResult) {
                         is LocalInferenceResult.Unavailable -> localResult.reason
                         is LocalInferenceResult.Failure -> localResult.reason
                         is LocalInferenceResult.Success -> "Local inference completed."
                     }
-                    runOnUiThread { output.text = "LOCAL ONLY: $reason No prompt was sent to the cloud." }
+                    val routeLabel = if (mode == EngineMode.LOCAL_ONLY) "LOCAL ONLY" else "AUTO (cloud fallback disabled)"
+                    runOnUiThread { output.text = "$routeLabel: $reason No prompt was sent to the cloud." }
                     return@execute
                 }
                 if (!fallback) {
