@@ -21,7 +21,7 @@ class MainActivity : Activity() {
         const val BACKEND_BASE_URL = BuildConfig.BACKEND_BASE_URL
         const val PREFS = "nexus_v2_settings"
         const val MODEL_FILE = "Qwen2_0.5B_Instruct.litertlm"
-        const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2-0.5B-Instruct/resolve/main/Qwen2_0.5B_Instruct.litertlm"
+        const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2-0.5B-Instruct/resolve/0e209e163e1bc302c19d0fb67101e6ca2cdd1fcb/Qwen2_0.5B_Instruct.litertlm"
         const val MODEL_SHA256 = "0f01cc004b8eb62b92ba6be85ed05a248ba0d2f78af94c4949b313eccfb4c157"
     }
 
@@ -174,8 +174,26 @@ class MainActivity : Activity() {
             output.text = "No model file found. Tap DOWNLOAD LOCAL MODEL first."
             return
         }
+        val downloadId = getSharedPreferences(PREFS, MODE_PRIVATE).getLong("model_download_id", 0L)
+        if (downloadId != 0L) {
+            val query = DownloadManager.Query().setFilterById(downloadId)
+            val cursor = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).query(query)
+            val complete = cursor?.use {
+                if (!it.moveToFirst()) false
+                else it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
+            } ?: false
+            if (!complete) {
+                output.text = "The model download is not complete yet. Wait for Android's download notification, then try again."
+                return
+            }
+        }
         output.text = "Verifying model file and initializing local engine..."
         executor.execute {
+            if (file.length() != 647377840L) {
+                file.delete()
+                runOnUiThread { output.text = "Model download is incomplete or has the wrong size. Download it again." }
+                return@execute
+            }
             val digest = try { sha256(file) } catch (_: Exception) { "" }
             if (!digest.equals(MODEL_SHA256, ignoreCase = true)) {
                 file.delete()
