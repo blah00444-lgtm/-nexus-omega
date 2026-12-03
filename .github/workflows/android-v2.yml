@@ -13,10 +13,13 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          ref: nexus-v2-hybrid
+      - name: Download source archive (GitHub SHA-256 repository compatibility)
+        run: |
+          curl --fail --location "https://github.com/blah00444-lgtm/-nexus-omega/archive/refs/heads/nexus-v2-hybrid.zip" --output "$RUNNER_TEMP/nexus-v2.zip"
+          mkdir -p "$RUNNER_TEMP/nexus-v2-source"
+          unzip -q "$RUNNER_TEMP/nexus-v2.zip" -d "$RUNNER_TEMP/nexus-v2-source"
+          source_dir="$(find "$RUNNER_TEMP/nexus-v2-source" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          cp -a "$source_dir"/. "$GITHUB_WORKSPACE"/
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
