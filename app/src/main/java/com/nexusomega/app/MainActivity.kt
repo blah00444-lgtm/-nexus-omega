@@ -11,21 +11,26 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    // Replace with your deployed HTTPS backend URL before building.
-    // This is a public server address, NOT an API key or password.
     private companion object {
         const val BACKEND_BASE_URL = "https://YOUR_BACKEND_HOST"
+        const val PREFS = "nexus_v2_settings"
     }
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val localEngine: LocalAiEngine = NotInstalledLocalEngine()
     private lateinit var passwordInput: EditText
     private lateinit var prompt: EditText
+    private lateinit var protocolInput: EditText
+    private lateinit var safeguardsInput: EditText
+    private lateinit var modePicker: Spinner
+    private lateinit var fallbackToggle: CheckBox
     private lateinit var output: TextView
     private lateinit var status: TextView
     @Volatile private var sessionToken: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 32, 28, 24)
@@ -33,37 +38,70 @@ class MainActivity : Activity() {
         }
         fun label(text: String, size: Float, color: Int = Color.WHITE) =
             TextView(this).apply { this.text = text; textSize = size; setTextColor(color) }
+        fun edit(hintText: String, value: String = "", lines: Int = 1) =
+            EditText(this).apply {
+                hint = hintText
+                setText(value)
+                setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+                minLines = lines; setPadding(16, 12, 16, 12)
+                setBackgroundColor(Color.rgb(23, 35, 54))
+            }
+        fun addGap(dp: Int) {
+            layout.addView(Space(this), LinearLayout.LayoutParams(1, dp))
+        }
+
         layout.addView(label("NEXUS OMEGA", 28f))
-        layout.addView(label("CLOUD INTELLIGENCE  •  CONTROLLED AGENT", 12f, Color.rgb(101,230,210)))
+        layout.addView(label("V2  •  HYBRID INTELLIGENCE", 12f, Color.rgb(101,230,210)))
         status = label("Backend: checking...", 13f, Color.LTGRAY)
         layout.addView(status)
 
-        passwordInput = EditText(this).apply {
-            hint = "NEXUS login password"
-            inputType = 129
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            setPadding(16, 12, 16, 12)
-            setBackgroundColor(Color.rgb(23, 35, 54))
+        layout.addView(label("ENGINE MODE", 13f, Color.rgb(101,230,210)))
+        modePicker = Spinner(this)
+        val modes = listOf("AUTO — local first, cloud fallback", "LOCAL ONLY — never send to cloud", "CLOUD ONLY")
+        modePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
+        modePicker.setSelection(prefs.getInt("mode", 0).coerceIn(0, 2))
+        layout.addView(modePicker)
+        fallbackToggle = CheckBox(this).apply {
+            text = "Allow cloud fallback in AUTO mode"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("cloud_fallback", true)
         }
-        layout.addView(passwordInput, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 18 })
-        val login = Button(this).apply {
-            text = "SIGN IN"
-            setOnClickListener { signIn() }
-        }
-        layout.addView(login)
+        layout.addView(fallbackToggle)
+        layout.addView(label("LOCAL ENGINE STATUS: " + if (localEngine.isReady()) "READY" else "MODEL NOT INSTALLED", 12f, Color.LTGRAY))
 
-        prompt = EditText(this).apply {
-            hint = "Ask OMEGA to research, explain, or plan..."
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            minLines = 3; setPadding(16, 12, 16, 12)
-            setBackgroundColor(Color.rgb(23, 35, 54))
+        addGap(8)
+        layout.addView(label("ADVANCED CONFIGURATION", 17f, Color.rgb(101,230,210)))
+        layout.addView(label("Custom protocols / response preferences", 12f, Color.LTGRAY))
+        protocolInput = edit("Example: Be concise, explain assumptions, use step-by-step plans...", prefs.getString("protocol", "") ?: "", 3)
+        layout.addView(protocolInput, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        layout.addView(label("Additional app-level safeguards", 12f, Color.LTGRAY))
+        safeguardsInput = edit("Example: Ask before suggesting irreversible changes...", prefs.getString("safeguards", "") ?: "", 2)
+        layout.addView(safeguardsInput, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val save = Button(this).apply {
+            text = "SAVE V2 CONFIGURATION"
+            setOnClickListener {
+                prefs.edit()
+                    .putInt("mode", modePicker.selectedItemPosition)
+                    .putBoolean("cloud_fallback", fallbackToggle.isChecked)
+                    .putString("protocol", protocolInput.text.toString().take(2000))
+                    .putString("safeguards", safeguardsInput.text.toString().take(2000))
+                    .apply()
+                Toast.makeText(this@MainActivity, "V2 settings saved on this device", Toast.LENGTH_SHORT).show()
+            }
         }
-        layout.addView(prompt, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 20 })
-        val ask = Button(this).apply { text = "SEND TO OMEGA"; setOnClickListener { send() } }
-        layout.addView(ask)
-        output = label("Sign in to use the cloud agent.", 15f, Color.rgb(220,230,240))
-        layout.addView(output, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 20 })
-        setContentView(layout)
+        layout.addView(save)
+
+        addGap(8)
+        passwordInput = edit("NEXUS login password").apply { inputType = 129 }
+        layout.addView(passwordInput)
+        layout.addView(Button(this).apply { text = "SIGN IN"; setOnClickListener { signIn() } })
+
+        prompt = edit("Ask OMEGA to research, explain, or plan...", lines = 3)
+        layout.addView(prompt, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 })
+        layout.addView(Button(this).apply { text = "SEND TO OMEGA"; setOnClickListener { send() } })
+        output = label("Sign in to use NEXUS OMEGA.", 15f, Color.rgb(220,230,240))
+        layout.addView(output, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 16 })
+        setContentView(ScrollView(this).apply { addView(layout) })
         testBackend()
     }
 
@@ -92,8 +130,7 @@ class MainActivity : Activity() {
             try {
                 conn = (URL(baseUrl() + "/api/auth/login").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"; connectTimeout = 10000; readTimeout = 15000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
+                    doOutput = true; setRequestProperty("Content-Type", "application/json")
                 }
                 val body = JSONObject().put("password", password).toString()
                 conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
@@ -106,11 +143,9 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         status.text = "Authenticated • session expires in 8 hours"
                         passwordInput.text.clear()
-                        output.text = "NEXUS OMEGA is ready."
+                        output.text = "NEXUS OMEGA V2 is ready. Local model is not installed yet."
                     }
-                } else {
-                    runOnUiThread { status.text = json.optString("error", "Sign-in failed") }
-                }
+                } else runOnUiThread { status.text = json.optString("error", "Sign-in failed") }
             } catch (_: Exception) {
                 runOnUiThread { status.text = "Sign-in connection failed. Check backend URL." }
             } finally { conn?.disconnect() }
@@ -122,7 +157,31 @@ class MainActivity : Activity() {
         if (token.isNullOrBlank()) { Toast.makeText(this, "Sign in first", Toast.LENGTH_SHORT).show(); return }
         val message = prompt.text.toString().trim()
         if (message.isEmpty()) { Toast.makeText(this, "Enter a request first", Toast.LENGTH_SHORT).show(); return }
-        output.text = "OMEGA is thinking..."
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val mode = when (modePicker.selectedItemPosition) {
+            1 -> EngineMode.LOCAL_ONLY
+            2 -> EngineMode.CLOUD_ONLY
+            else -> EngineMode.AUTO
+        }
+        val fallback = fallbackToggle.isChecked
+        val route = EngineRouter.route(mode, fallback)
+        val protocol = protocolInput.text.toString().trim().take(2000)
+        val safeguards = safeguardsInput.text.toString().trim().take(2000)
+        prefs.edit().putInt("mode", modePicker.selectedItemPosition)
+            .putBoolean("cloud_fallback", fallback)
+            .putString("protocol", protocol).putString("safeguards", safeguards).apply()
+
+        if (route == EngineRoute.LocalOnly || !localEngine.isReady()) {
+            if (mode == EngineMode.LOCAL_ONLY || route == EngineRoute.LocalOnly) {
+                output.text = "LOCAL ONLY is active. No prompt was sent to the cloud. A compatible on-device model is not installed yet."
+                return
+            }
+        }
+        if (mode == EngineMode.AUTO && !fallback) {
+            output.text = "Cloud fallback is disabled. No prompt was sent. Install a local model or enable cloud fallback."
+            return
+        }
+        output.text = "Using secure cloud engine..."
         executor.execute {
             var conn: HttpURLConnection? = null
             try {
@@ -132,14 +191,18 @@ class MainActivity : Activity() {
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Authorization", "Bearer $token")
                 }
-                val body = JSONObject().put("message", message).toString()
+                val body = JSONObject()
+                    .put("message", message)
+                    .put("protocol", protocol)
+                    .put("customSafeguards", safeguards)
+                    .toString()
                 conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val json = JSONObject(stream.bufferedReader().use { it.readText() })
-                val text = if (code in 200..299) json.optString("reply", "No reply") else json.optString("error", "Request failed")
+                val response = if (code in 200..299) json.optString("reply", "No reply") else json.optString("error", "Request failed")
                 runOnUiThread {
-                    output.text = text
+                    output.text = response
                     if (code == 401) { sessionToken = null; status.text = "Session expired • sign in again" }
                 }
             } catch (_: Exception) {
@@ -148,5 +211,9 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onDestroy() { sessionToken = null; executor.shutdown(); super.onDestroy() }
+    override fun onDestroy() {
+        sessionToken = null
+        executor.shutdown()
+        super.onDestroy()
+    }
 }
