@@ -1,0 +1,9 @@
+<resources>
+    <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#65E6D2</item>
+        <item name="colorPrimary">#14243B</item>
+        <item name="colorPrimaryVariant">#0B1424</item>
+        <item name="colorSecondary">#65E6D2</item>
+    </style>
+</resources>
