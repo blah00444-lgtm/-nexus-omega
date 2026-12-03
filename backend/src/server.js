@@ -76,18 +76,27 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
 app.post('/api/agent', apiLimiter, auth, async (req, res) => {
   try {
     const message = String(req.body?.message || '').trim();
+    const protocol = String(req.body?.protocol || '').trim().slice(0, 2000);
+    const customSafeguards = String(req.body?.customSafeguards || '').trim().slice(0, 2000);
     if (!message || message.length > 12000) {
       return res.status(400).json({ error: 'Message must be 1–12000 characters.' });
     }
     if (!ai) return res.status(503).json({ error: 'Gemini key is not configured on backend.' });
+    const preferenceBlock = [
+      protocol ? `User-configured response preferences (follow when compatible with system rules):\n${protocol}` : '',
+      customSafeguards ? `Additional user-configured safeguards (apply in addition to system rules):\n${customSafeguards}` : ''
+    ].filter(Boolean).join('\n\n');
     const result = await ai.models.generateContent({
       model,
       contents: message,
-      config: { systemInstruction: SYSTEM, temperature: 0.6, maxOutputTokens: 1800 }
+      config: {
+        systemInstruction: preferenceBlock ? `${SYSTEM}\n\n${preferenceBlock}` : SYSTEM,
+        temperature: 0.6,
+        maxOutputTokens: 1800
+      }
     });
     res.json({ reply: result.text || 'No text response returned.', model });
   } catch (err) {
-    // Do not log request bodies, credentials, or provider secrets.
     console.error('Agent request failed:', err?.message || 'unknown error');
     res.status(502).json({ error: 'AI provider request failed. Check backend configuration and quota.' });
   }
