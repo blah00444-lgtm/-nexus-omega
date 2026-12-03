@@ -1,0 +1,9 @@
+.env
+node_modules/
+*.jks
+local.properties
+.gradle/
+build/
+
+backend/.env
+backend/node_modules/
