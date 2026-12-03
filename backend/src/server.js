@@ -8,12 +8,13 @@ import { GoogleGenAI } from '@google/genai';
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(express.json({ limit: '24kb' }));
 
 const port = Number(process.env.PORT || 8787);
 const apiKey = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const passwordHash = process.env.APP_LOGIN_PASSWORD_HASH;
 const jwtSecret = process.env.JWT_SECRET;
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
