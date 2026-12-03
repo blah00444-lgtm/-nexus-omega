@@ -5,6 +5,7 @@ import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ConversationConfig
 
 /**
  * LiteRT-LM adapter. All load/generate/close calls are made by MainActivity's
@@ -16,6 +17,11 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
     @Synchronized
     fun load(modelPath: String): Boolean {
         if (engine != null) return true
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memory)
+        if (memory.lowMemory || memory.availMem < 900L * 1024L * 1024L) return false
+
         val gpuCandidate = Engine(
             EngineConfig(
                 modelPath = modelPath,
@@ -32,9 +38,8 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
             // substantial free memory. The target phone has only 3 GB total RAM.
         }
 
-        val memory = ActivityManager.MemoryInfo()
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        if (memory.availMem < 1400L * 1024L * 1024L) return false
+        activityManager.getMemoryInfo(memory)
+        if (memory.lowMemory || memory.availMem < 1400L * 1024L * 1024L) return false
 
         val cpuCandidate = Engine(
             EngineConfig(
@@ -57,7 +62,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
     override fun generate(prompt: String): LocalInferenceResult {
         val active = engine ?: return LocalInferenceResult.Unavailable("Local model is not loaded.")
         return try {
-            val answer = active.createConversation().use { conversation ->
+            val answer = active.createConversation(ConversationConfig(maxOutputToken = 512)).use { conversation ->
                 conversation.sendMessage(prompt).text
             }
             if (answer.isBlank()) LocalInferenceResult.Failure("The local model returned an empty response.")
