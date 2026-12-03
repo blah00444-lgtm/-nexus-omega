@@ -63,3 +63,10 @@ The local model is optional. A 3 GB phone may still reject local inference if th
 The V2 branch's backend accepts user preferences but keeps the server's fixed policy in place. Provider-mandated safety restrictions are not disabled by custom app settings.
 
 See [V2 implementation status](docs/V2_IMPLEMENTATION_STATUS.md) for the exact completion and test state.
+
+
+### V2 build and installation notes
+- GitHub Actions run [#31](https://github.com/blah00444-lgtm/-nexus-omega/actions/runs/47103562766) passed the Android routing unit tests and produced a debug APK.
+- The CI APK is signed with GitHub's debug key. If your currently installed NEXUS OMEGA was signed with a different key, Android may refuse to install this APK as an update. Do not uninstall the working V1 app just to force the update; use the same signing key for an in-place upgrade.
+- The V2 backend changes are not deployed to the live Render service. Until that backend is deployed, existing cloud chat should continue to work, but cloud-side custom protocols and safeguards will not be applied by the old backend. Local-model preferences are applied on-device.
+- Build environment used by CI: JDK 17 and Gradle 8.9. Device installation, model download, GPU inference, and memory behavior still need testing on the actual handset.
