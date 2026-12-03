@@ -19,8 +19,8 @@ Branch: `nexus-v2-hybrid`
 
 ## Not yet implemented / verified
 - LiteRT-LM integration and model download code are committed, but actual compilation and inference on the target phone have not been verified.
-- No Android APK has been built or installed from this branch yet.
-- Unit tests have been added. GitHub Actions now downloads the source archive (the repository uses SHA-256 Git objects, which made normal git checkout fail) and runs the Gradle tests/APK build; check the latest workflow result.
+- GitHub Actions run #31 passed `testDebugUnitTest` and `assembleDebug`; the CI debug APK was uploaded successfully. It was built from commit `83e4361c2427efbf43da88e4af6487cc70512935d233be8defb926bc78f73e4c`.
+- The APK has not been installed or tested on the actual 3 GB phone. The CI debug signing key may differ from the key used for the user's current install.
 - The backend changes are on this branch only and have not been deployed to Render. The existing production service and V1 app remain unchanged.
 - The current provider's mandatory safety restrictions cannot be disabled by these settings. Custom protocols and app-level safeguards can be configured, but they cannot override provider/system requirements.
 
