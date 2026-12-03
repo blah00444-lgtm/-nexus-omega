@@ -142,9 +142,32 @@ class MainActivity : Activity() {
 
     private fun startModelDownload() {
         val target = modelFile()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (target.exists()) {
-            loadLocalModel()
-            return
+            val existingId = prefs.getLong("model_download_id", 0L)
+            if (existingId != 0L) {
+                val cursor = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager)
+                    .query(DownloadManager.Query().setFilterById(existingId))
+                val existingStatus = cursor?.use {
+                    if (it.moveToFirst()) it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    else -1
+                } ?: -1
+                if (existingStatus == DownloadManager.STATUS_PENDING ||
+                    existingStatus == DownloadManager.STATUS_RUNNING ||
+                    existingStatus == DownloadManager.STATUS_PAUSED) {
+                    output.text = "The local model is already downloading. Wait for Android's download notification."
+                    return
+                }
+                if (existingStatus == DownloadManager.STATUS_SUCCESSFUL) {
+                    loadLocalModel()
+                    return
+                }
+                target.delete()
+                prefs.edit().remove("model_download_id").apply()
+            } else {
+                loadLocalModel()
+                return
+            }
         }
         val freeBytes = StatFs(target.parentFile!!.absolutePath).availableBytes
         if (freeBytes < 800L * 1024L * 1024L) {
@@ -283,7 +306,6 @@ class MainActivity : Activity() {
             else -> EngineMode.AUTO
         }
         val fallback = fallbackToggle.isChecked
-        val route = EngineRouter.route(mode, fallback)
         val protocol = protocolInput.text.toString().trim().take(2000)
         val safeguards = safeguardsInput.text.toString().trim().take(2000)
         val localPrompt = buildString {
