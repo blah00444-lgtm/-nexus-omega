@@ -86,6 +86,10 @@ class MainActivity : Activity() {
             text = "VERIFY AND LOAD DOWNLOADED MODEL"
             setOnClickListener { loadLocalModel() }
         })
+        layout.addView(Button(this).apply {
+            text = "CANCEL MODEL DOWNLOAD"
+            setOnClickListener { cancelModelDownload() }
+        })
 
         addGap(8)
         layout.addView(label("ADVANCED CONFIGURATION", 17f, Color.rgb(101,230,210)))
@@ -189,6 +193,31 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             output.text = "Could not start model download. Check storage and internet access."
         }
+    }
+
+    private fun cancelModelDownload() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val id = prefs.getLong("model_download_id", 0L)
+        if (id == 0L) {
+            output.text = "No model download is currently tracked."
+            return
+        }
+        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+        val state = cursor?.use {
+            if (it.moveToFirst()) it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else -1
+        } ?: -1
+        if (state == DownloadManager.STATUS_SUCCESSFUL) {
+            output.text = "The model is already downloaded. Use VERIFY AND LOAD DOWNLOADED MODEL."
+            return
+        }
+        if (state == DownloadManager.STATUS_PENDING || state == DownloadManager.STATUS_RUNNING ||
+            state == DownloadManager.STATUS_PAUSED) {
+            manager.remove(id)
+        }
+        modelFile().delete()
+        prefs.edit().remove("model_download_id").apply()
+        output.text = "Model download cancelled and any partial file was cleared."
     }
 
     private fun loadLocalModel() {
