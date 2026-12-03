@@ -18,14 +18,14 @@ Branch: `nexus-v2-hybrid`
 - Configured the V2 Android app to use the existing Render HTTPS gateway. No provider key or JWT secret is embedded in the APK.
 
 ## Not yet implemented / verified
-- LiteRT-LM integration and model download code are committed, but actual compilation and inference on the target phone have not been verified.
+- The Android project compiles in CI. LiteRT-LM model loading and inference have not yet been tested on the actual handset.
 - GitHub Actions run #31 passed `testDebugUnitTest` and `assembleDebug`; the CI debug APK was uploaded successfully. It was built from commit `83e4361c2427efbf43da88e4af6487cc70512935d233be8defb926bc78f73e4c`.
 - The APK has not been installed or tested on the actual 3 GB phone. The CI debug signing key may differ from the key used for the user's current install.
 - The backend changes are on this branch only and have not been deployed to Render. The existing production service and V1 app remain unchanged.
 - The current provider's mandatory safety restrictions cannot be disabled by these settings. Custom protocols and app-level safeguards can be configured, but they cannot override provider/system requirements.
 
 ## Next engineering steps
-1. Verify the Android build and execute routing tests; resolve any compile errors.
+1. Install the CI APK only if its signing key matches the installed app, or build locally using the user's existing signing key.
 2. Test model download, hash validation, initialization, and local inference on the target phone.
 3. Check whether GPU initialization works and whether the guarded CPU fallback is safe under real memory pressure.
 4. Test offline behavior and AUTO fallback.
