@@ -4,7 +4,10 @@ Branch: `nexus-v2-hybrid`
 
 ## Implemented in this branch
 - Added a Kotlin engine contract and explicit AUTO, LOCAL_ONLY, and CLOUD_ONLY routing policy.
-- Added a local-engine placeholder that reports unavailable until a real compatible model/runtime is installed; it does not fake local inference.
+- Added a LiteRT-LM adapter with GPU-first initialization and a guarded CPU fallback when Android reports enough free memory.
+- Added optional model download to app-private storage, a pinned upstream revision, exact file-size and SHA-256 verification, and a manual load step.
+- Selected the 0.5B Qwen2 Instruct LiteRT-LM artifact (647,377,840 bytes); it is optional and is not bundled in the APK. The model's Apache-2.0 license and upstream checksum were checked.
+- The device-specific runtime remains unverified; GPU support and memory behavior must be tested on the actual 3 GB handset.
 - Added an Advanced Configuration panel for user-defined response protocols and additional app-level safeguards.
 - Added persistent on-device preferences for engine mode, fallback preference, protocols, and safeguards.
 - Added backend support for the optional protocol and customSafeguards request fields, with length limits. These preferences are subordinate to the server's fixed system policy.
