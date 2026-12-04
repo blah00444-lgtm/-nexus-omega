@@ -26,11 +26,11 @@ Goals:
 ### Candidate: Qwen3 0.6B dynamic INT4
 - Repository: https://huggingface.co/litert-community/Qwen3-0.6B
 - Artifact: `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm`
-- Advertised size: approximately 328 MiB
+- Exact current artifact size: 344,686,592 bytes (about 329 MiB)
 - Requires LiteRT-LM 0.19.0+ for the current GPU export; the CPU path requires 0.18.0+.
 - The artifact uses external weights. Earlier Android LiteRT-LM 0.18.0/0.18.1 builds have a documented crash with external-weight files, so do not attempt to load it with the current 0.16.1 dependency.
 - Published benchmark on a Pixel 8a reports peak RSS around 1.9 GB for the current INT4 export under a 2,048-token cache benchmark. This is not a guarantee for this handset; 3 GB total RAM makes successful inference uncertain.
-- Before enabling download in the app, obtain and pin the exact artifact revision, SHA-256, and expected byte size. The model card's current revision may change.
+- Current artifact SHA-256 reported in the upstream file change: `96491bb0f78fa68098bf8f1d3628194c97041aff7894f8cc29303b3acdb877a9`; exact immutable repository revision for that replacement upload still needs confirmation before adding it as a downloadable catalog entry. The model card's current revision may change.
 - Add a conservative free-memory preflight and a clear warning. Do not auto-select this model.
 
 ## Compatibility and safety requirements
@@ -54,6 +54,15 @@ Goals:
 5. Add unit tests for catalog selection, checksum mismatch, partial downloads, and fallback preservation.
 6. Upgrade LiteRT-LM only after CI confirms the dependency and existing model still load.
 7. Build a debug APK and run device validation before presenting it as install-ready.
+
+## V2.1 implementation progress
+
+- Added `ModelCatalog.kt` with typed, pinned metadata for the existing Qwen2 fallback.
+- Added catalog integrity/fallback unit tests.
+- Added a local-model selector UI and wired download size, URL, filename, and SHA-256 checks to catalog metadata.
+- Persisted the selected model ID in app preferences.
+- Extended the Android CI workflow branch filters to include `nexus-v2.1-model-manager`.
+- The catalog intentionally contains only Qwen2 until Qwen3 has a confirmed immutable revision and runtime compatibility. The UI is therefore a foundation, not yet a multi-model catalog.
 
 ## Not yet validated
 
