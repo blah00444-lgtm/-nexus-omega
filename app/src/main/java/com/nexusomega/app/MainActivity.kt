@@ -135,19 +135,28 @@ class MainActivity : Activity() {
     private fun modelFile(): File {
         val directory = getExternalFilesDir("models") ?: File(filesDir, "models")
         if (!directory.exists()) directory.mkdirs()
-        return File(directory, MODEL_FILE)
+        return File(directory, selectedModel().fileName)
+    }
+
+    private fun selectedModel(): ModelSpec {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val savedId = prefs.getString("active_model_id", ModelCatalog.DEFAULT_MODEL_ID)
+        val index = if (::modelPicker.isInitialized) modelPicker.selectedItemPosition else ModelCatalog.indexOf(savedId)
+        return ModelCatalog.models[index.coerceIn(0, ModelCatalog.models.lastIndex)]
     }
 
     private fun confirmModelDownload() {
+        val spec = selectedModel()
         AlertDialog.Builder(this)
             .setTitle("Download on-device AI?")
-            .setMessage("This downloads a 647 MB Qwen2 0.5B model to private app storage. It is optional and can use mobile data. The file is SHA-256 verified before loading.")
+            .setMessage("This downloads ${spec.displayName} (${spec.expectedBytes / (1024 * 1024)} MB) to private app storage. It is optional and can use mobile data. The file is SHA-256 verified before loading.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Download") { _, _ -> startModelDownload() }
             .show()
     }
 
     private fun startModelDownload() {
+        val spec = selectedModel()
         val target = modelFile()
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (target.exists()) {
@@ -178,13 +187,13 @@ class MainActivity : Activity() {
         }
         val freeBytes = StatFs(target.parentFile!!.absolutePath).availableBytes
         if (freeBytes < spec.expectedBytes + 100L * 1024L * 1024L) {
-            output.text = "Not enough free storage. Please free at least 800 MB and try again."
+            output.text = "Not enough free storage. Free at least ${(spec.expectedBytes + 100L * 1024L * 1024L) / (1024 * 1024)} MB and try again."
             return
         }
         try {
-            val request = DownloadManager.Request(Uri.parse(MODEL_URL))
+            val request = DownloadManager.Request(Uri.parse(spec.downloadUrl))
                 .setTitle("NEXUS OMEGA local AI model")
-                .setDescription("Downloading Qwen2 0.5B (647 MB). Android will show download progress.")
+                .setDescription("Downloading ${spec.displayName}. Android will show download progress.")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
@@ -226,7 +235,7 @@ class MainActivity : Activity() {
     private fun loadLocalModel() {
         val file = modelFile()
         if (!file.exists()) {
-            output.text = "No model file found. Tap DOWNLOAD LOCAL MODEL first."
+            output.text = "No model file found. Tap DOWNLOAD SELECTED LOCAL MODEL first."
             return
         }
         val downloadId = getSharedPreferences(PREFS, MODE_PRIVATE).getLong("model_download_id", 0L)
@@ -244,7 +253,8 @@ class MainActivity : Activity() {
         }
         output.text = "Verifying model file and initializing local engine..."
         executor.execute {
-            val spec = selectedModel()\n            if (file.length() != spec.expectedBytes) {
+            val spec = selectedModel()
+            if (file.length() != spec.expectedBytes) {
                 file.delete()
                 runOnUiThread { output.text = "Model download is incomplete or has the wrong size. Download it again." }
                 return@execute
