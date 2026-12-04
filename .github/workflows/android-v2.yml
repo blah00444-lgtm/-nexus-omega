@@ -2,9 +2,9 @@ name: NEXUS OMEGA Android CI
 
 on:
   push:
-    branches: [nexus-v2-hybrid]
+    branches: [nexus-v2-hybrid, nexus-v2.1-model-manager]
   pull_request:
-    branches: [main]
+    branches: [main, nexus-v2-hybrid, nexus-v2.1-model-manager]
 
 permissions:
   contents: read
