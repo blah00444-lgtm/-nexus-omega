@@ -3,6 +3,9 @@ package com.nexusomega.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.net.Uri
 import android.os.StatFs
 import java.io.File
@@ -30,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var safeguardsInput: EditText
     private lateinit var modePicker: Spinner
     private lateinit var modelPicker: Spinner
+    private lateinit var stylePicker: Spinner
     private lateinit var fallbackToggle: CheckBox
     private lateinit var output: TextView
     private lateinit var status: TextView
@@ -94,6 +98,14 @@ class MainActivity : Activity() {
             setOnClickListener { cancelModelDownload() }
         })
 
+        addGap(12)
+        layout.addView(label("OMEGA RESPONSE STYLE", 16f, Color.rgb(101,230,210)))
+        stylePicker = Spinner(this)
+        val styles = listOf("ADAPTIVE — choose the best format", "DEEP DIVE — detailed reasoning", "CREATIVE — bold ideas and concepts", "TECHNICAL — precise implementation", "DIRECT — concise answers")
+        stylePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, styles)
+        stylePicker.setSelection(prefs.getInt("response_style", 0).coerceIn(0, styles.lastIndex))
+        layout.addView(stylePicker)
+
         addGap(8)
         layout.addView(label("ADVANCED CONFIGURATION", 17f, Color.rgb(101,230,210)))
         layout.addView(label("Custom protocols / response preferences", 12f, Color.LTGRAY))
@@ -108,6 +120,7 @@ class MainActivity : Activity() {
                 prefs.edit()
                     .putInt("mode", modePicker.selectedItemPosition)
                     .putString("active_model_id", selectedModel().id)
+                    .putInt("response_style", stylePicker.selectedItemPosition)
                     .putBoolean("cloud_fallback", fallbackToggle.isChecked)
                     .putString("protocol", protocolInput.text.toString().take(2000))
                     .putString("safeguards", safeguardsInput.text.toString().take(2000))
@@ -122,16 +135,65 @@ class MainActivity : Activity() {
         layout.addView(passwordInput)
         layout.addView(Button(this).apply { text = "SIGN IN"; setOnClickListener { signIn() } })
 
-        prompt = edit("Ask OMEGA to research, explain, or plan...", lines = 3)
-        layout.addView(prompt, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 })
+        addGap(12)
+        layout.addView(label("OMEGA QUICK LAUNCH", 16f, Color.rgb(101,230,210)))
+        val quickLaunch = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun quickButton(caption: String, request: String) {
+            quickLaunch.addView(Button(this).apply {
+                text = caption
+                textSize = 10f
+                setOnClickListener { prompt.setText(request); prompt.setSelection(prompt.text.length) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        quickButton("CREATE", "Design and build something original. Give me a practical plan and a first working version.")
+        quickButton("ANALYZE", "Analyze this deeply. Identify assumptions, risks, opportunities, and the strongest next move.")
+        quickButton("IDEAS", "Give me five unusual, high-value ideas, then develop the strongest one.")
+        quickButton("EXPLAIN", "Explain this clearly, step by step, with a concrete example.")
+        layout.addView(quickLaunch)
+        prompt = edit("Ask OMEGA to research, explain, create, or plan...", lines = 4)
+        layout.addView(prompt, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 12 })
         layout.addView(Button(this).apply { text = "SEND TO OMEGA"; setOnClickListener { send() } })
         output = label("Sign in to use NEXUS OMEGA.", 15f, Color.rgb(220,230,240))
-        layout.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 })
+        output.setPadding(16, 16, 16, 16)
+        output.setBackgroundColor(Color.rgb(18, 29, 47))
+        output.minLines = 5
+        layout.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 12 })
+        val responseActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        responseActions.addView(Button(this).apply {
+            text = "COPY"
+            setOnClickListener {
+                val answer = output.text.toString()
+                if (answer.isNotBlank()) {
+                    (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("NEXUS OMEGA response", answer))
+                    Toast.makeText(this@MainActivity, "Response copied", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        responseActions.addView(Button(this).apply {
+            text = "SHARE"
+            setOnClickListener {
+                val answer = output.text.toString()
+                if (answer.isNotBlank()) startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, answer), "Share OMEGA response"))
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        responseActions.addView(Button(this).apply {
+            text = "CLEAR"
+            setOnClickListener { output.text = "Ready for your next mission."; prompt.text.clear() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        layout.addView(responseActions)
         setContentView(ScrollView(this).apply { addView(layout) })
         testBackend()
     }
 
     private fun baseUrl() = BACKEND_BASE_URL.trimEnd('/')
+
+    private fun selectedStyleInstruction(): String = when (stylePicker.selectedItemPosition) {
+        1 -> "Give a thorough, structured deep dive. Explain key reasoning, assumptions, trade-offs, and practical implications."
+        2 -> "Be imaginative and original. Explore unconventional but useful ideas while keeping the result actionable."
+        3 -> "Be technically precise. Include architecture, implementation details, edge cases, and examples where useful."
+        4 -> "Be direct and concise. Lead with the answer and avoid unnecessary repetition."
+        else -> "Adapt the structure and depth to the task. Be clear, useful, and practical."
+    }
 
     private fun modelFile(): File {
         val directory = getExternalFilesDir("models") ?: File(filesDir, "models")
@@ -351,7 +413,8 @@ class MainActivity : Activity() {
         }
         val fallback = fallbackToggle.isChecked
         val route = EngineRouter.route(mode, fallback)
-        val protocol = protocolInput.text.toString().trim().take(2000)
+        val userProtocol = protocolInput.text.toString().trim().take(2000)
+        val protocol = (userProtocol + "\nResponse style: " + selectedStyleInstruction()).take(2400)
         val safeguards = safeguardsInput.text.toString().trim().take(2000)
         val localPrompt = buildString {
             if (protocol.isNotBlank()) append("User response preferences: ").append(protocol).append("\n\n")
@@ -359,6 +422,7 @@ class MainActivity : Activity() {
             append(message)
         }
         prefs.edit().putInt("mode", modePicker.selectedItemPosition)
+            .putInt("response_style", stylePicker.selectedItemPosition)
             .putString("active_model_id", selectedModel().id)
             .putBoolean("cloud_fallback", fallback)
             .putString("protocol", protocol).putString("safeguards", safeguards).apply()
