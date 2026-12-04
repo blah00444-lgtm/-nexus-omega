@@ -65,7 +65,7 @@ class MainActivity : Activity() {
         }
 
         layout.addView(label("NEXUS OMEGA", 28f))
-        layout.addView(label("V2  •  HYBRID INTELLIGENCE", 12f, Color.rgb(101,230,210)))
+        layout.addView(label("V2.1  •  HYBRID INTELLIGENCE + LOCAL MODEL CONTROL", 12f, Color.rgb(101,230,210)))
         status = label("Backend: checking...", 13f, Color.LTGRAY)
         layout.addView(status)
 
