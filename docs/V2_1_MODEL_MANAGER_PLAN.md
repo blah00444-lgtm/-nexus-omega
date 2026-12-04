@@ -40,7 +40,7 @@ Goals:
 - Download to a temporary filename; atomically rename only after successful verification. (Implemented for the current catalog entry.)
 - Keep the prior working model if a new model fails download, verification, or initialization.
 - Avoid loading two models at once on a 3 GB handset.
-- Cap context/output tokens conservatively on low-memory devices.
+- Cap context/output tokens conservatively on low-memory devices. (Adaptive 1,024/2,048 context and 256/512 output limits are implemented.)
 - Model files are large; show the download size and warn about mobile data and storage.
 - A model being open-weight or locally hosted does not mean it is guaranteed to have no safety behavior. Provide editable tone and response preferences, not a promise of unrestricted output.
 - Keep authentication, rate limiting, and approval checks for sensitive actions.
@@ -64,6 +64,7 @@ Goals:
 - Persisted the selected model ID in app preferences.
 - Added selectable response styles (adaptive, deep dive, creative, technical, direct), quick-launch prompt starters, and response copy/share/clear actions.
 - Added a device readiness panel reporting available RAM, free storage, Android version, and local model file state; it explicitly warns that a RAM pass does not guarantee GPU compatibility.
+- Local inference now reduces context/output limits when available RAM is below 1.4 GB, and closes failed GPU/CPU engine candidates before returning, reducing avoidable memory pressure.
 - Bumped the development APK to versionCode 4 / versionName 0.4.0-v2.1 so it can update V2 without package-version downgrade conflicts, and renamed the CI artifact.
 - Extended the Android CI workflow branch filters to include `nexus-v2.1-model-manager`.
 - The catalog intentionally contains only Qwen2. Qwen3 now has a pinned artifact revision and digest in the research notes, but is deliberately not enabled because it requires a newer runtime and its measured memory footprint is risky on a 3 GB handset. The UI is therefore a foundation, not yet a multi-model catalog.
