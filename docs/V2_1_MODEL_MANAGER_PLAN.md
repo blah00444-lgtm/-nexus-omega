@@ -1,0 +1,63 @@
+# NEXUS OMEGA V2.1 — Model Manager Preparation
+
+## Scope
+
+This work is isolated on `nexus-v2.1-model-manager`, branched from `nexus-v2-hybrid`. It must not be merged into `main` or deployed to the production Render service without explicit approval.
+
+Goals:
+- Preserve the currently working Qwen2 0.5B model as a fallback.
+- Add a model catalog and model selection UI for verified LiteRT-LM artifacts.
+- Download models into app-private storage, verify pinned SHA-256 values, and only then allow loading.
+- Keep model selection and active model state persistent across app restarts.
+- Keep LOCAL ONLY strict: no network request or cloud fallback.
+- Apply editable response preferences to local prompts. Cloud preferences must be handled by a separately reviewed backend change.
+- Keep provider-mandated safety boundaries and app security controls intact.
+
+## Candidate model research
+
+### Existing fallback: Qwen2 0.5B Instruct
+- Repository: https://huggingface.co/litert-community/Qwen2-0.5B-Instruct
+- Artifact: `Qwen2_0.5B_Instruct.litertlm`
+- Size: approximately 647 MB
+- Runtime: current V2 LiteRT-LM dependency 0.16.1
+- Existing pinned SHA-256 remains in the V2 app source.
+- Do not delete or overwrite this file during upgrades.
+
+### Candidate: Qwen3 0.6B dynamic INT4
+- Repository: https://huggingface.co/litert-community/Qwen3-0.6B
+- Artifact: `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm`
+- Advertised size: approximately 328 MiB
+- Requires LiteRT-LM 0.19.0+ for the current GPU export; the CPU path requires 0.18.0+.
+- The artifact uses external weights. Earlier Android LiteRT-LM 0.18.0/0.18.1 builds have a documented crash with external-weight files, so do not attempt to load it with the current 0.16.1 dependency.
+- Published benchmark on a Pixel 8a reports peak RSS around 1.9 GB for the current INT4 export under a 2,048-token cache benchmark. This is not a guarantee for this handset; 3 GB total RAM makes successful inference uncertain.
+- Before enabling download in the app, obtain and pin the exact artifact revision, SHA-256, and expected byte size. The model card's current revision may change.
+- Add a conservative free-memory preflight and a clear warning. Do not auto-select this model.
+
+## Compatibility and safety requirements
+
+- Never trust a model URL supplied by an arbitrary prompt. Catalog entries must be reviewed and pinned in source.
+- Verify exact file size and SHA-256 before loading.
+- Download to a temporary filename; atomically rename only after successful verification.
+- Keep the prior working model if a new model fails download, verification, or initialization.
+- Avoid loading two models at once on a 3 GB handset.
+- Cap context/output tokens conservatively on low-memory devices.
+- Model files are large; show the download size and warn about mobile data and storage.
+- A model being open-weight or locally hosted does not mean it is guaranteed to have no safety behavior. Provide editable tone and response preferences, not a promise of unrestricted output.
+- Keep authentication, rate limiting, and approval checks for sensitive actions.
+
+## Implementation sequence
+
+1. Add a typed model catalog with stable IDs, display names, repository/revision, artifact filename, size, SHA-256, and minimum runtime version.
+2. Refactor the fixed model path into an active-model preference while retaining the existing model as the default.
+3. Add a model picker and download/verify/load/remove actions.
+4. Add safe replacement behavior and prevent removal of the currently active model until another model is loaded.
+5. Add unit tests for catalog selection, checksum mismatch, partial downloads, and fallback preservation.
+6. Upgrade LiteRT-LM only after CI confirms the dependency and existing model still load.
+7. Build a debug APK and run device validation before presenting it as install-ready.
+
+## Not yet validated
+
+- Qwen3 0.6B INT4 load/inference on the user's 3 GB handset.
+- LiteRT-LM 0.19.0 Android compatibility with the project's existing GPU/CPU initialization code.
+- Exact SHA-256 and byte count for the current INT4 artifact revision.
+- Actual model quality/performance compared with the currently installed Qwen2 model.
