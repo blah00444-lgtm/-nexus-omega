@@ -61,6 +61,9 @@ Goals:
 - Added catalog integrity/fallback unit tests.
 - Added a local-model selector UI and wired download size, URL, filename, and SHA-256 checks to catalog metadata.
 - Persisted the selected model ID in app preferences.
+- Added selectable response styles (adaptive, deep dive, creative, technical, direct), quick-launch prompt starters, and response copy/share/clear actions.
+- Added a device readiness panel reporting available RAM, free storage, Android version, and local model file state; it explicitly warns that a RAM pass does not guarantee GPU compatibility.
+- Bumped the development APK to versionCode 4 / versionName 0.4.0-v2.1 so it can update V2 without package-version downgrade conflicts, and renamed the CI artifact.
 - Extended the Android CI workflow branch filters to include `nexus-v2.1-model-manager`.
 - The catalog intentionally contains only Qwen2 until Qwen3 has a confirmed immutable revision and runtime compatibility. The UI is therefore a foundation, not yet a multi-model catalog.
 
