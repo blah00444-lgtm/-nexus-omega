@@ -2,6 +2,8 @@ package com.nexusomega.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.ActivityManager
+import android.os.Build
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -97,6 +99,10 @@ class MainActivity : Activity() {
             text = "CANCEL MODEL DOWNLOAD"
             setOnClickListener { cancelModelDownload() }
         })
+        layout.addView(Button(this).apply {
+            text = "RUN DEVICE READINESS CHECK"
+            setOnClickListener { runDeviceCheck() }
+        })
 
         addGap(12)
         layout.addView(label("OMEGA RESPONSE STYLE", 16f, Color.rgb(101,230,210)))
@@ -183,6 +189,21 @@ class MainActivity : Activity() {
         layout.addView(responseActions)
         setContentView(ScrollView(this).apply { addView(layout) })
         testBackend()
+    }
+
+    private fun runDeviceCheck() {
+        val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val model = selectedModel()
+        val file = modelFile()
+        val storage = StatFs(filesDir.absolutePath).availableBytes
+        val ramMb = memory.availMem / (1024L * 1024L)
+        val storageMb = storage / (1024L * 1024L)
+        val ramStatus = if (!memory.lowMemory && memory.availMem >= 900L * 1024L * 1024L) "RAM preflight: PASS" else "RAM preflight: LOW — local model may not load safely"
+        val modelStatus = if (file.exists() && file.length() == model.expectedBytes) "Model file: present (${file.length() / (1024L * 1024L)} MB; checksum is checked when loading)" else "Model file: not verified / not installed"
+        val details = listOf("Device: ${Build.MANUFACTURER} ${Build.MODEL}", "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", "Available RAM: ${ramMb} MB", "Free app storage volume: ${storageMb} MB", ramStatus, modelStatus, "Your existing model is preserved. A successful RAM check cannot guarantee GPU compatibility.").joinToString("\n")
+        AlertDialog.Builder(this).setTitle("NEXUS device readiness").setMessage(details).setPositiveButton("CLOSE", null).show()
     }
 
     private fun baseUrl() = BACKEND_BASE_URL.trimEnd('/')
