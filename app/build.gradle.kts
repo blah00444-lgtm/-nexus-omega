@@ -9,8 +9,8 @@ android {
         applicationId = "com.nexusomega.v2"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-v2"
+        versionCode = 4
+        versionName = "0.4.0-v2.1"
         // Set to your deployed HTTPS backend URL. No provider key or password belongs in the APK.
         buildConfigField("String", "BACKEND_BASE_URL", "\"https://nexus-omega-api-kt8q.onrender.com\"")
     }
