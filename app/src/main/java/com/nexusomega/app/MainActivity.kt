@@ -20,9 +20,6 @@ class MainActivity : Activity() {
     private companion object {
         const val BACKEND_BASE_URL = BuildConfig.BACKEND_BASE_URL
         const val PREFS = "nexus_v2_settings"
-        const val MODEL_FILE = "Qwen2_0.5B_Instruct.litertlm"
-        const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2-0.5B-Instruct/resolve/0e209e163e1bc302c19d0fb67101e6ca2cdd1fcb/Qwen2_0.5B_Instruct.litertlm"
-        const val MODEL_SHA256 = "0f01cc004b8eb62b92ba6be85ed05a248ba0d2f78af94c4949b313eccfb4c157"
     }
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -32,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var protocolInput: EditText
     private lateinit var safeguardsInput: EditText
     private lateinit var modePicker: Spinner
+    private lateinit var modelPicker: Spinner
     private lateinit var fallbackToggle: CheckBox
     private lateinit var output: TextView
     private lateinit var status: TextView
@@ -77,9 +75,14 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("cloud_fallback", true)
         }
         layout.addView(fallbackToggle)
+        layout.addView(label("LOCAL MODEL", 13f, Color.rgb(101,230,210)))
+        modelPicker = Spinner(this)
+        modelPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, ModelCatalog.models.map { it.displayName })
+        modelPicker.setSelection(ModelCatalog.indexOf(prefs.getString("active_model_id", ModelCatalog.DEFAULT_MODEL_ID)))
+        layout.addView(modelPicker)
         layout.addView(label("LOCAL ENGINE STATUS: " + if (localEngine.isReady()) "READY" else "MODEL NOT INSTALLED", 12f, Color.LTGRAY))
         layout.addView(Button(this).apply {
-            text = "DOWNLOAD LOCAL MODEL (647 MB)"
+            text = "DOWNLOAD SELECTED LOCAL MODEL"
             setOnClickListener { confirmModelDownload() }
         })
         layout.addView(Button(this).apply {
@@ -174,7 +177,7 @@ class MainActivity : Activity() {
             }
         }
         val freeBytes = StatFs(target.parentFile!!.absolutePath).availableBytes
-        if (freeBytes < 800L * 1024L * 1024L) {
+        if (freeBytes < spec.expectedBytes + 100L * 1024L * 1024L) {
             output.text = "Not enough free storage. Please free at least 800 MB and try again."
             return
         }
@@ -185,7 +188,7 @@ class MainActivity : Activity() {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
-                .setDestinationInExternalFilesDir(this, "models", MODEL_FILE)
+                .setDestinationInExternalFilesDir(this, "models", spec.fileName)
             val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong("model_download_id", id).apply()
@@ -241,13 +244,13 @@ class MainActivity : Activity() {
         }
         output.text = "Verifying model file and initializing local engine..."
         executor.execute {
-            if (file.length() != 647377840L) {
+            val spec = selectedModel()\n            if (file.length() != spec.expectedBytes) {
                 file.delete()
                 runOnUiThread { output.text = "Model download is incomplete or has the wrong size. Download it again." }
                 return@execute
             }
             val digest = try { sha256(file) } catch (_: Exception) { "" }
-            if (!digest.equals(MODEL_SHA256, ignoreCase = true)) {
+            if (!digest.equals(spec.sha256, ignoreCase = true)) {
                 file.delete()
                 runOnUiThread { output.text = "Model verification failed. The incomplete or altered file was deleted; download it again." }
                 return@execute
