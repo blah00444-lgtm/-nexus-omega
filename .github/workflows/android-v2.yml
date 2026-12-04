@@ -45,6 +45,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-omega-v2-debug-apk
+          name: nexus-omega-v2.1-model-manager-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
