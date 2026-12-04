@@ -107,6 +107,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 prefs.edit()
                     .putInt("mode", modePicker.selectedItemPosition)
+                    .putString("active_model_id", selectedModel().id)
                     .putBoolean("cloud_fallback", fallbackToggle.isChecked)
                     .putString("protocol", protocolInput.text.toString().take(2000))
                     .putString("safeguards", safeguardsInput.text.toString().take(2000))
@@ -200,7 +201,7 @@ class MainActivity : Activity() {
                 .setDestinationInExternalFilesDir(this, "models", spec.fileName)
             val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong("model_download_id", id).apply()
+            prefs.edit().putString("active_model_id", spec.id).putLong("model_download_id", id).apply()
             output.text = "Model download started. Check the Android download notification; after it completes, tap VERIFY AND LOAD DOWNLOADED MODEL."
         } catch (_: Exception) {
             output.text = "Could not start model download. Check storage and internet access."
@@ -252,6 +253,7 @@ class MainActivity : Activity() {
             }
         }
         val spec = selectedModel()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("active_model_id", spec.id).apply()
         output.text = "Verifying model file and initializing local engine..."
         executor.execute {
             if (file.length() != spec.expectedBytes) {
@@ -357,6 +359,7 @@ class MainActivity : Activity() {
             append(message)
         }
         prefs.edit().putInt("mode", modePicker.selectedItemPosition)
+            .putString("active_model_id", selectedModel().id)
             .putBoolean("cloud_fallback", fallback)
             .putString("protocol", protocol).putString("safeguards", safeguards).apply()
 
