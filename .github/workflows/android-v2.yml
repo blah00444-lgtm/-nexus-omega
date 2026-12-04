@@ -1,6 +1,7 @@
 name: NEXUS OMEGA Android CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [nexus-v2-hybrid, nexus-v2.1-model-manager]
   pull_request:
