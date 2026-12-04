@@ -26,18 +26,18 @@ Goals:
 ### Candidate: Qwen3 0.6B dynamic INT4
 - Repository: https://huggingface.co/litert-community/Qwen3-0.6B
 - Artifact: `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm`
-- Exact current artifact size: 344,686,592 bytes (about 329 MiB)
+- Pinned artifact revision: `2670e142a0d16a1b685be6604e5b4f2b31a826d7`\n- Exact artifact size: 343,490,560 bytes (about 328 MiB)
 - Requires LiteRT-LM 0.19.0+ for the current GPU export; the CPU path requires 0.18.0+.
 - The artifact uses external weights. Earlier Android LiteRT-LM 0.18.0/0.18.1 builds have a documented crash with external-weight files, so do not attempt to load it with the current 0.16.1 dependency.
-- Published benchmark on a Pixel 8a reports peak RSS around 1.9 GB for the current INT4 export under a 2,048-token cache benchmark. This is not a guarantee for this handset; 3 GB total RAM makes successful inference uncertain.
-- Current artifact SHA-256 reported in the upstream file change: `96491bb0f78fa68098bf8f1d3628194c97041aff7894f8cc29303b3acdb877a9`; exact immutable repository revision for that replacement upload still needs confirmation before adding it as a downloadable catalog entry. The model card's current revision may change.
+- Published benchmark reports roughly 1.9 GB peak RSS on a Pixel 8a and about 2.0 GB on a Galaxy S26 for the current INT4 export under a 2,048-token cache benchmark. This is not a guarantee for this handset; with 3 GB total RAM, this candidate is too risky to enable by default.
+- SHA-256 at the pinned artifact revision: `bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0`. Pin the file URL to this revision; never use the moving `main` URL.
 - Add a conservative free-memory preflight and a clear warning. Do not auto-select this model.
 
 ## Compatibility and safety requirements
 
 - Never trust a model URL supplied by an arbitrary prompt. Catalog entries must be reviewed and pinned in source.
 - Verify exact file size and SHA-256 before loading.
-- Download to a temporary filename; atomically rename only after successful verification.
+- Download to a temporary filename; atomically rename only after successful verification. (Implemented for the current catalog entry.)
 - Keep the prior working model if a new model fails download, verification, or initialization.
 - Avoid loading two models at once on a 3 GB handset.
 - Cap context/output tokens conservatively on low-memory devices.
@@ -60,16 +60,17 @@ Goals:
 - Added `ModelCatalog.kt` with typed, pinned metadata for the existing Qwen2 fallback.
 - Added catalog integrity/fallback unit tests.
 - Added a local-model selector UI and wired download size, URL, filename, and SHA-256 checks to catalog metadata.
+- Model downloads now go to a separate `.download` file; only a complete file with the expected size and SHA-256 is renamed into the installed model path. Failed or partial downloads leave the installed model untouched.
 - Persisted the selected model ID in app preferences.
 - Added selectable response styles (adaptive, deep dive, creative, technical, direct), quick-launch prompt starters, and response copy/share/clear actions.
 - Added a device readiness panel reporting available RAM, free storage, Android version, and local model file state; it explicitly warns that a RAM pass does not guarantee GPU compatibility.
 - Bumped the development APK to versionCode 4 / versionName 0.4.0-v2.1 so it can update V2 without package-version downgrade conflicts, and renamed the CI artifact.
 - Extended the Android CI workflow branch filters to include `nexus-v2.1-model-manager`.
-- The catalog intentionally contains only Qwen2 until Qwen3 has a confirmed immutable revision and runtime compatibility. The UI is therefore a foundation, not yet a multi-model catalog.
+- The catalog intentionally contains only Qwen2. Qwen3 now has a pinned artifact revision and digest in the research notes, but is deliberately not enabled because it requires a newer runtime and its measured memory footprint is risky on a 3 GB handset. The UI is therefore a foundation, not yet a multi-model catalog.
 
 ## Not yet validated
 
 - Qwen3 0.6B INT4 load/inference on the user's 3 GB handset.
 - LiteRT-LM 0.19.0 Android compatibility with the project's existing GPU/CPU initialization code.
-- Exact SHA-256 and byte count for the current INT4 artifact revision.
+- Qwen3 0.6B INT4 load/inference and memory behavior on the user's 3 GB handset.
 - Actual model quality/performance compared with the currently installed Qwen2 model.
