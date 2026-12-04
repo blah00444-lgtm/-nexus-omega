@@ -222,6 +222,8 @@ class MainActivity : Activity() {
         return File(directory, selectedModel().fileName)
     }
 
+    private fun partialModelFile(): File = File(modelFile().parentFile, modelFile().name + ".download")
+
     private fun selectedModel(): ModelSpec {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val savedId = prefs.getString("active_model_id", ModelCatalog.DEFAULT_MODEL_ID)
@@ -242,32 +244,23 @@ class MainActivity : Activity() {
     private fun startModelDownload() {
         val spec = selectedModel()
         val target = modelFile()
+        val temporary = partialModelFile()
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         if (target.exists()) {
-            val existingId = prefs.getLong("model_download_id", 0L)
-            if (existingId != 0L) {
-                val cursor = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager)
-                    .query(DownloadManager.Query().setFilterById(existingId))
-                val existingStatus = cursor?.use {
-                    if (it.moveToFirst()) it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                    else -1
-                } ?: -1
-                if (existingStatus == DownloadManager.STATUS_PENDING ||
-                    existingStatus == DownloadManager.STATUS_RUNNING ||
-                    existingStatus == DownloadManager.STATUS_PAUSED) {
-                    output.text = "The local model is already downloading. Wait for Android's download notification."
-                    return
-                }
-                if (existingStatus == DownloadManager.STATUS_SUCCESSFUL) {
-                    loadLocalModel()
-                    return
-                }
-                target.delete()
-                prefs.edit().remove("model_download_id").apply()
-            } else {
-                loadLocalModel()
+            output.text = "A model file already exists. Use VERIFY AND LOAD to check it before use."
+            loadLocalModel()
+            return
+        }
+        val existingId = prefs.getLong("model_download_id", 0L)
+        if (existingId != 0L) {
+            val cursor = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).query(DownloadManager.Query().setFilterById(existingId))
+            val state = cursor?.use { if (it.moveToFirst()) it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else -1 } ?: -1
+            if (state == DownloadManager.STATUS_PENDING || state == DownloadManager.STATUS_RUNNING || state == DownloadManager.STATUS_PAUSED) {
+                output.text = "The selected model is already downloading. Check Android's download notification."
                 return
             }
+            prefs.edit().remove("model_download_id").apply()
+            temporary.delete()
         }
         val freeBytes = StatFs(target.parentFile!!.absolutePath).availableBytes
         if (freeBytes < spec.expectedBytes + 100L * 1024L * 1024L) {
@@ -281,16 +274,14 @@ class MainActivity : Activity() {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
-                .setDestinationInExternalFilesDir(this, "models", spec.fileName)
-            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            val id = manager.enqueue(request)
+                .setDestinationInExternalFilesDir(this, "models", temporary.name)
+            val id = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
             prefs.edit().putString("active_model_id", spec.id).putLong("model_download_id", id).apply()
-            output.text = "Model download started. Check the Android download notification; after it completes, tap VERIFY AND LOAD DOWNLOADED MODEL."
+            output.text = "Model download started to a temporary file. The installed model is kept untouched until verification passes."
         } catch (_: Exception) {
             output.text = "Could not start model download. Check storage and internet access."
         }
     }
-
     private fun cancelModelDownload() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val id = prefs.getLong("model_download_id", 0L)
@@ -311,7 +302,7 @@ class MainActivity : Activity() {
             state == DownloadManager.STATUS_PAUSED) {
             manager.remove(id)
         }
-        modelFile().delete()
+        partialModelFile().delete()
         prefs.edit().remove("model_download_id").apply()
         output.text = "Model download cancelled and any partial file was cleared."
     }
