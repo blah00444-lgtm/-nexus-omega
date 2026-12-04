@@ -308,52 +308,58 @@ class MainActivity : Activity() {
     }
 
     private fun loadLocalModel() {
-        val file = modelFile()
-        if (!file.exists()) {
-            output.text = "No model file found. Tap DOWNLOAD SELECTED LOCAL MODEL first."
+        val target = modelFile()
+        val temporary = partialModelFile()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val downloadId = prefs.getLong("model_download_id", 0L)
+        val useTemporary = downloadId != 0L && temporary.exists()
+        val candidate = if (useTemporary) temporary else target
+        if (!candidate.exists()) {
+            output.text = "No complete model file found. Download the selected model first."
             return
         }
-        val downloadId = getSharedPreferences(PREFS, MODE_PRIVATE).getLong("model_download_id", 0L)
-        if (downloadId != 0L) {
-            val query = DownloadManager.Query().setFilterById(downloadId)
-            val cursor = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).query(query)
-            val complete = cursor?.use {
-                if (!it.moveToFirst()) false
-                else it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
-            } ?: false
+        if (useTemporary) {
+            val cursor = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).query(DownloadManager.Query().setFilterById(downloadId))
+            val complete = cursor?.use { it.moveToFirst() && it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL } ?: false
             if (!complete) {
-                output.text = "The model download is not complete yet. Wait for Android's download notification, then try again."
+                output.text = "The model download is not complete yet. Wait for Android's notification, then verify again."
                 return
             }
         }
         val spec = selectedModel()
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("active_model_id", spec.id).apply()
-        output.text = "Verifying model file and initializing local engine..."
+        prefs.edit().putString("active_model_id", spec.id).apply()
+        output.text = "Verifying model size and SHA-256 before installation..."
         executor.execute {
-            if (file.length() != spec.expectedBytes) {
-                file.delete()
-                runOnUiThread { output.text = "Model download is incomplete or has the wrong size. Download it again." }
+            if (candidate.length() != spec.expectedBytes) {
+                candidate.delete()
+                prefs.edit().remove("model_download_id").apply()
+                runOnUiThread { output.text = "Model size check failed. The incomplete file was removed; your installed model was not touched." }
                 return@execute
             }
-            val digest = try { sha256(file) } catch (_: Exception) { "" }
+            val digest = try { sha256(candidate) } catch (_: Exception) { "" }
             if (!digest.equals(spec.sha256, ignoreCase = true)) {
-                file.delete()
-                runOnUiThread { output.text = "Model verification failed. The incomplete or altered file was deleted; download it again." }
+                candidate.delete()
+                prefs.edit().remove("model_download_id").apply()
+                runOnUiThread { output.text = "SHA-256 verification failed. The untrusted file was removed; your installed model was not touched." }
                 return@execute
             }
-            val loaded = localEngine.load(file.absolutePath)
+            if (useTemporary && !candidate.renameTo(target)) {
+                runOnUiThread { output.text = "Verification passed, but the safe install rename failed. Free storage and retry; the verified temporary file remains." }
+                return@execute
+            }
+            prefs.edit().remove("model_download_id").apply()
+            val loaded = localEngine.load(target.absolutePath)
             runOnUiThread {
                 if (loaded) {
-                    status.text = "Local engine: ready"
-                    output.text = "Local model loaded. LOCAL ONLY and AUTO modes can now use on-device inference."
+                    status.text = "Local engine: ready • ${spec.displayName}"
+                    output.text = "Verified model installed and loaded. LOCAL ONLY and AUTO modes can now use on-device inference."
                 } else {
                     status.text = "Local engine: unsupported on this device"
-                    output.text = "The model passed file verification, but the device could not initialize the GPU engine and does not have enough free memory for a safe CPU fallback."
+                    output.text = "The model passed integrity checks, but this device could not initialize the GPU engine or a safe CPU fallback. The verified model file is retained."
                 }
             }
         }
     }
-
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
