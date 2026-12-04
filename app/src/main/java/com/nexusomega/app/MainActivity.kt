@@ -251,9 +251,9 @@ class MainActivity : Activity() {
                 return
             }
         }
+        val spec = selectedModel()
         output.text = "Verifying model file and initializing local engine..."
         executor.execute {
-            val spec = selectedModel()
             if (file.length() != spec.expectedBytes) {
                 file.delete()
                 runOnUiThread { output.text = "Model download is incomplete or has the wrong size. Download it again." }
