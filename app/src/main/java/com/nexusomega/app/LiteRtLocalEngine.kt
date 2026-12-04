@@ -14,6 +14,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
  */
 class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
     @Volatile private var engine: Engine? = null
+    @Volatile private var outputTokenLimit: Int = 256
 
     @Synchronized
     fun load(modelPath: String): Boolean {
@@ -22,12 +23,14 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
         val memory = ActivityManager.MemoryInfo()
         activityManager.getMemoryInfo(memory)
         if (memory.lowMemory || memory.availMem < 900L * 1024L * 1024L) return false
+        val contextLimit = if (memory.availMem < 1400L * 1024L * 1024L) 1024 else 2048
+        outputTokenLimit = if (contextLimit == 1024) 256 else 512
 
         val gpuCandidate = Engine(
             EngineConfig(
                 modelPath = modelPath,
                 backend = Backend.GPU(),
-                maxNumTokens = 2048,
+                maxNumTokens = contextLimit,
                 cacheDir = context.cacheDir.absolutePath
             )
         )
@@ -36,6 +39,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
             engine = gpuCandidate
             return true
         } catch (_: Exception) {
+            try { gpuCandidate.close() } catch (_: Exception) { }
             // Do not attempt a memory-heavy CPU fallback unless Android reports
             // substantial free memory. The target phone has only 3 GB total RAM.
         }
@@ -47,7 +51,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
             EngineConfig(
                 modelPath = modelPath,
                 backend = Backend.CPU(),
-                maxNumTokens = 2048,
+                maxNumTokens = contextLimit,
                 cacheDir = context.cacheDir.absolutePath
             )
         )
@@ -56,6 +60,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
             engine = cpuCandidate
             true
         } catch (_: Exception) {
+            try { cpuCandidate.close() } catch (_: Exception) { }
             false
         }
     }
@@ -65,7 +70,7 @@ class LiteRtLocalEngine(private val context: Context) : LocalAiEngine {
     override fun generate(prompt: String): LocalInferenceResult {
         val active = engine ?: return LocalInferenceResult.Unavailable("Local model is not loaded.")
         return try {
-            val answer = active.createConversation(ConversationConfig(maxOutputToken = 512)).use { conversation ->
+            val answer = active.createConversation(ConversationConfig(maxOutputToken = outputTokenLimit)).use { conversation ->
                 conversation.sendMessage(Message.user(prompt)).toString()
             }
             if (answer.isBlank()) LocalInferenceResult.Failure("The local model returned an empty response.")
