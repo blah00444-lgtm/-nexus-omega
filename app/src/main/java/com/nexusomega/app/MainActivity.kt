@@ -413,8 +413,8 @@ class MainActivity : Activity() {
         }
         val fallback = fallbackToggle.isChecked
         val route = EngineRouter.route(mode, fallback)
-        val userProtocol = protocolInput.text.toString().trim().take(2000)
-        val protocol = (userProtocol + "\nResponse style: " + selectedStyleInstruction()).take(2400)
+        val userProtocol = protocolInput.text.toString().trim().take(1400)
+        val protocol = (userProtocol + "\nResponse style: " + selectedStyleInstruction()).take(1900)
         val safeguards = safeguardsInput.text.toString().trim().take(2000)
         val localPrompt = buildString {
             if (protocol.isNotBlank()) append("User response preferences: ").append(protocol).append("\n\n")
